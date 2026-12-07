@@ -108,18 +108,19 @@ test('the 74-entry catalog keeps concise cards and complete bilingual project de
       assert.ok(project.study.siteType?.[locale]?.trim(), 'Site context is provided: ' + project.id);
       assert.ok(basic.includes('<p class="project-type">' + escapeHtml(project.study.siteType[locale]) + '</p>'));
       assert.ok(basic.includes('src="' + escapeHtml(project.image) + '"'), project.id);
-      const focus = basic.match(/<div class="case-focus-preview">[\s\S]*?<ul>([\s\S]*?)<\/ul>/);
-      assert.ok(focus, 'Visible project focus: ' + project.id);
-      assert.deepEqual(listItems(focus[1]), project.focus.map(escapeHtml), 'All focus items are visible: ' + project.id);
+      const responsibilityText = [project.role, ...project.study.focus.flatMap(Object.values), ...project.deliverables].filter(Boolean);
+      for (const item of responsibilityText) {
+        assert.ok(!card.includes(escapeHtml(item)), 'Responsibility text appears in the project or its search data: ' + project.id);
+      }
       assert.doesNotMatch(basic, /class="(?:project-scope|project-description|case-kicker|project-image-tag|featured-voice|project-card-footer|dialog-voice|dialog-site)(?:\s|")/, project.id);
       assert.ok(details.includes('<p class="dialog-description">' + escapeHtml(project.lead) + '</p>'), 'Lead stays in details: ' + project.id);
       assert.ok(details.includes(escapeHtml(project.strength)), project.id);
-      for (const item of [...project.focus, ...project.deliverables]) assert.ok(details.includes('<li>' + escapeHtml(item) + '</li>'), project.id);
+      assert.doesNotMatch(details, /<h3>(?:担当した実装・対応|対応内容・納品物|Implementation &amp; delivery|Work delivered)<\/h3>/, project.id);
       const basicTechnology = basic.match(/<div class="project-technology">[\s\S]*?<ul class="project-stack-list">([\s\S]*?)<\/ul>/)?.[1] || '';
       const detailTechnology = details.match(/<ul class="project-stack-list">([\s\S]*?)<\/ul>/)?.[1] || '';
       assert.deepEqual(listItems(basicTechnology), listItems(detailTechnology), 'All technology chips are visible: ' + project.id);
       for (const name of project.study.technologies || []) assert.ok(listItems(basicTechnology).includes(escapeHtml(name)), project.id + ': ' + name);
-      assert.doesNotMatch(card, /class="(?:project-scope|dialog-scope)(?:\s|")/, 'Role summary is not displayed: ' + project.id);
+      assert.doesNotMatch(card, /class="(?:case-focus-preview|project-scope|dialog-scope)(?:\s|")/, project.id);
       assert.ok(project.categories.every(key => projectCategories[key]), project.id);
       assert.ok(project.lead.trim() && project.strength.trim() && project.focus.length, project.id);
       if (project.url) assert.equal(new URL(project.url).protocol, 'https:');
@@ -138,7 +139,7 @@ test('the 74-entry catalog keeps concise cards and complete bilingual project de
   }
 });
 
-test('selected cards preserve detailed contributions, feedback and architecture across both pages', () => {
+test('selected cards preserve project summaries, feedback and architecture across both pages', () => {
   for (const locale of ['ja', 'en']) {
     const home = renderPage(locale), library = renderPage(locale, 'projects'), catalog = getPortfolio(locale);
     for (const id of selectedIds) {
@@ -164,7 +165,7 @@ test('selected cards preserve detailed contributions, feedback and architecture 
       assert.ok(details.includes(escapeHtml(architecture.alt[locale])));
       assert.ok(basic.includes(escapeHtml(flash.study.technologyLabel[locale])));
       assert.ok(details.includes(escapeHtml(flash.study.technologyLabel[locale])));
-      if (flash.study.contributionLabel?.[locale]) assert.ok(basic.includes('<p class="project-detail-label">' + escapeHtml(flash.study.contributionLabel[locale]) + '</p>'));
+      assert.ok(!basic.includes(escapeHtml(flash.study.contributionLabel[locale])), flash.id);
       for (const name of flash.study.technologies) {
         assert.ok(basic.includes('<li>' + escapeHtml(name) + '</li>'));
         assert.ok(details.includes('<li>' + escapeHtml(name) + '</li>'));
@@ -193,7 +194,8 @@ test('the completed backend case separates delivery status from historical feedb
     for (const page of ['', 'projects']) {
       const card = cardFor(renderPage(locale, page), project.id);
       for (const technology of project.study.technologies) assert.ok(card.includes('<li>' + escapeHtml(technology) + '</li>'));
-      assert.ok(card.includes('RLS') && card.includes('SHA-256'));
+      assert.match(displayedText(card), /完了|\bcompleted?\b/i);
+      assert.ok(card.includes('RLS') && card.includes('SHA-256'), project.id);
       assert.doesNotMatch(card, /class="dialog-site(?:\s|")/);
     }
     const review = getContent(locale).reviews.find(item => item.id === 'client-voice-6');
@@ -204,7 +206,7 @@ test('the completed backend case separates delivery status from historical feedb
   }
   const diagram = await readFile(new URL('../public/images/cases/backend-audit.svg', import.meta.url), 'utf8');
   assert.doesNotMatch(diagram, /\bM[12]\b|第1段階|milestone/i);
-  assert.ok(diagram.includes('SHA-256') && diagram.includes('完了'));
+  assert.ok(diagram.includes('RLS') && diagram.includes('SHA-256') && diagram.includes('完了'));
 });
 
 test('every route has one main heading, unique IDs and valid internal links without personal contact details', () => {
